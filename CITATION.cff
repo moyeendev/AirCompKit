@@ -9,6 +9,9 @@ identifiers:
   - type: doi
     value: "10.5281/zenodo.24388026"
     description: "Concept DOI (all versions)"
+  - type: doi
+    value: "10.5281/zenodo.25828578"
+    description: "Version 1.1.0"
 license: MIT
 authors:
   - given-names: "M. A."

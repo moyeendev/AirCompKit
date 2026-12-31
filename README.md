@@ -118,7 +118,7 @@ or the four IDX files in a folder and pass `--data-root` or set `AIRCOMPKIT_DATA
 ## Citing
 
 Please cite the archived software, DOI [10.5281/zenodo.24388026](https://doi.org/10.5281/zenodo.24388026)
-(all versions).
+(all versions; v1.1.0 is [10.5281/zenodo.25828578](https://doi.org/10.5281/zenodo.25828578)).
 See [CITATION.cff](CITATION.cff). A journal paper is in preparation.
 
 ## License
