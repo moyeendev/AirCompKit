@@ -8,11 +8,14 @@ digital baselines) and returns ``(est, keff, flagged)``: ``est`` estimates
 by ``keff``), and ``flagged`` is the set of devices it excluded.
 
 * ``none``: plain AirComp (receive with the design combiner ``m``);
-* ``genie``: null-steering with the true attacker set (an oracle upper bound);
+* ``genie``: null-steering with the true attacker set (an oracle upper bound); ``miss`` and
+  ``false_alarm`` turn it into an imperfect detector with known error rates;
 * ``group_gm``: random groups, one AirComp per group, geometric median of the group means
   (robust AirComp over repeated transmissions; Sifaou & Li; Huang et al.);
 * ``digital_robust``: orthogonal access and a robust rule (``mean``, ``median``,
-  ``trimmed_mean``, ``krum``, ``geomed``) on the per-device estimates.
+  ``trimmed_mean``, ``krum``, ``geomed``) on the per-device estimates;
+* ``outlier_filter``: orthogonal access and a detector: devices whose estimate lies unusually far
+  from the coordinate-wise median are flagged and dropped, the rest are averaged.
 """
 
 from __future__ import annotations
@@ -86,7 +89,19 @@ def _nulled(r, flagged):
 @register("defense", "genie")
 @dataclass
 class Genie:
-    """Oracle: null-steer exactly the true attackers (upper bound for detection-based defences)."""
+    """Oracle: null-steer exactly the true attackers (upper bound for detection-based defences).
+
+    ``miss`` and ``false_alarm`` are per-device, per-round error probabilities: each attacker is
+    overlooked with probability ``miss`` and each honest device flagged with probability
+    ``false_alarm``. At most ``N - 1`` devices are nulled,
+    chosen at random if more are flagged."""
+
+    miss: float = 0.0
+    false_alarm: float = 0.0
+
+    def __post_init__(self) -> None:
+        if not (0 <= self.miss <= 1 and 0 <= self.false_alarm <= 1):
+            raise ValueError("miss and false_alarm must be probabilities")
 
     def reset(self, K: int) -> None:
         pass
@@ -94,6 +109,16 @@ class Genie:
     def aggregate(self, rx, ctx):
         r = rx.transmit()
         flagged = {int(k) for k in ctx["attackers"]}
+        N, K = r.A.shape
+        if self.miss > 0 or self.false_alarm > 0:
+            rng = rx.rng  # one stream: every read of rx.rng starts it again
+            u = rng.random(K)
+            flagged = {k for k in range(K)
+                       if (u[k] >= self.miss if k in flagged else u[k] < self.false_alarm)}
+            if len(flagged) >= N:  # the receiver cannot tell which flags are wrong
+                flagged = {int(k) for k in rng.permutation(sorted(flagged))[: N - 1]}
+        elif len(flagged) >= N:
+            flagged = set(sorted(flagged)[: N - 1])
         est, keff = _nulled(r, flagged)
         return est, keff, flagged
 
@@ -154,3 +179,32 @@ class DigitalRobust:
             z = geometric_median(R)
         L = X.shape[1]
         return z[:L] + 1j * z[L:], 1.0, set()
+
+
+@register("defense", "outlier_filter")
+@dataclass
+class OutlierFilter:
+    """Orthogonal access (K channel uses) + distance-to-median outlier detection.
+
+    With ``d_k`` the distance of device ``k``'s estimate from the coordinate-wise median, device
+    ``k`` is flagged when ``d_k > median(d) + threshold * 1.4826 * MAD(d)``. The unflagged
+    estimates are averaged. The rule needs no knowledge of the number of attackers, assumes
+    they are a minority, and reports what it flagged (``det_tp``, ``det_fp`` in ``train``)."""
+
+    threshold: float = 3.0
+
+    def __post_init__(self) -> None:
+        if self.threshold <= 0:
+            raise ValueError("threshold must be > 0")
+
+    def reset(self, K: int) -> None:
+        pass
+
+    def aggregate(self, rx, ctx):
+        X = rx.transmit_orthogonal()
+        centre = np.median(X.real, axis=0) + 1j * np.median(X.imag, axis=0)
+        d = np.linalg.norm(X - centre, axis=1)
+        med = np.median(d)
+        cut = med + self.threshold * 1.4826 * np.median(np.abs(d - med))
+        keep = d <= cut
+        return X[keep].mean(axis=0), 1.0, {int(k) for k in np.flatnonzero(~keep)}

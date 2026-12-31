@@ -61,7 +61,8 @@ def _as_pathloss(pl: PathLoss | dict[str, Any] | None) -> PathLoss | None:
 def _cn(rng: np.random.Generator, shape: tuple[int, ...]) -> np.ndarray:
     """Circularly-symmetric complex Gaussian, unit variance."""
     z = rng.standard_normal(shape + (2,))
-    return (z[..., 0] + 1j * z[..., 1]) / np.sqrt(2.0)
+    z *= 1.0 / np.sqrt(2.0)  # in place, and no complex temporaries: this is a hot spot
+    return z.view(np.complex128)[..., 0]
 
 
 def steering(n_rx: int, angles: np.ndarray) -> np.ndarray:

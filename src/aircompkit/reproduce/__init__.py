@@ -11,10 +11,16 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from aircompkit.reproduce import yang2020, zhu2020
+from aircompkit.reproduce import sifaou2022, yang2020, zhu2020
 
 CHECKS: dict[str, Callable[[dict[str, Any]], list[tuple[str, bool, str]]]] = {
-    "yang2020": yang2020.check, "zhu2020": zhu2020.check}
+    "sifaou2022": sifaou2022.check, "yang2020": yang2020.check, "zhu2020": zhu2020.check}
+
+
+#: published trends that the checks do *not* cover because they are not reproduced
+NOT_REPRODUCED: dict[str, list[str]] = {
+    "yang2020": ["the paper's SDR curve (its feasibility-form SDR is weaker than the one here)"],
+    "zhu2020": ["Fig. 7(b): the fall in accuracy at a large scheduling radius (noise-limited regime)"]}
 
 
 def report(name: str, res: dict[str, Any]) -> bool:
@@ -23,4 +29,6 @@ def report(name: str, res: dict[str, Any]) -> bool:
     print(f"\nchecks ({name}):")
     for label, ok, detail in checks:
         print(f"  [{'PASS' if ok else 'FAIL'}] {label}" + (f"  ({detail})" if detail else ""))
+    for trend in NOT_REPRODUCED.get(name, []):
+        print(f"  [NOT REPRODUCED] {trend}")
     return all(ok for _, ok, _ in checks)

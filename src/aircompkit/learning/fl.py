@@ -109,7 +109,9 @@ def train(
     ``eval_round``, ``test_acc``, ``test_loss`` (per evaluation), ``train_loss``,
     ``n_scheduled``, ``agg_nmse`` (per round; NMSE of the received vs. exact honest mean),
     and on the array path ``det_tp``, ``det_fp`` (flagged attackers / honest devices) and
-    ``channel_uses``.
+    ``channel_uses``. With a label-poisoning attack, ``asr`` (per evaluation) is the attack
+    success rate: the fraction of test samples of the attacked classes that the global model
+    assigns to the label the attacker trained on.
 
     Two physical paths:
 
@@ -156,7 +158,12 @@ def train(
 
     w = model.init(tree.generator("model"))
     rng_sgd = tree.generator("sgd")
-    eval_round, test_acc, test_loss = [], [], []
+    eval_round, test_acc, test_loss, asr = [], [], [], []
+    poisoned = None  # (test samples of the attacked classes, labels the attacker wants)
+    if attack is not None and attack.poisons_labels and hasattr(model, "predict"):
+        wanted = attack.flip_labels(data.y_test, data.n_classes)
+        hit = wanted != data.y_test
+        poisoned = (data.x_test[hit], wanted[hit])
     train_loss = np.empty(cfg.rounds)
     nmse = np.zeros(cfg.rounds)
     det_tp = np.zeros(cfg.rounds)
@@ -222,6 +229,8 @@ def train(
             eval_round.append(t + 1)
             test_acc.append(acc)
             test_loss.append(lo)
+            if poisoned is not None:
+                asr.append(float(np.mean(model.predict(w, poisoned[0]) == poisoned[1])))
             if verbose:
                 print(f"round {t + 1:5d}  acc {acc:.4f}  loss {lo:.4f}  nmse {nmse[t]:.2e}")
 
@@ -236,6 +245,8 @@ def train(
         "n_scheduled": np.full(cfg.rounds, float(len(sched))),
         "channel_uses": uses,
     }
+    if poisoned is not None:
+        arrays["asr"] = np.asarray(asr)
     if array_path:
         arrays["det_tp"] = det_tp
         arrays["det_fp"] = det_fp

@@ -4,6 +4,34 @@ All notable changes are recorded here. The project follows semantic versioning.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-31
+
+### Added
+- Reproduction `sifaou2022`: Byzantine robustness of grouped AirComp with geometric-median
+  aggregation (Sifaou & Li, MLSP 2022, Figs. 1b and 2b).
+- Defence `outlier_filter`: orthogonal access with a distance-to-median detector that reports the
+  devices it flags. `genie` takes `miss` and `false_alarm` rates, so imperfect detection can be
+  studied.
+- `label_flip` takes `source` and `target` for a targeted attack, and `train` reports the attack
+  success rate `asr`. `csi_spoof` takes `reverse` to combine pilot spoofing with a reversed update.
+- `defense.evaluate.replay_defended`: replays a gradient bank through an attack and a defence, with
+  the same channels and noise as a training run when `paired=True`.
+- `metrics.timing.round_time`: training, uplink, downlink and total time of a modelled round.
+- `maxmin` receiver option `single_start`.
+- Examples `robustness_study.py` and `reproduction_analysis.py`; documentation page
+  *Related software*.
+
+### Changed
+- `yang2020 --check` compares the single-start combiner with the published curve, within reading and
+  sampling error, in place of a fixed 0.15 tolerance on the mean deviation. `reproduce --check`
+  also lists the published trends that are not reproduced.
+
+### Fixed
+- The digital baselines (`transmit_orthogonal`) combined with the true channel. They now use the
+  estimated channel, so channel-estimation error and pilot spoofing affect them. Results with
+  perfect channel knowledge and honest pilots are unchanged.
+- `genie` nulls at most `N - 1` devices; nulling `N` or more left no usable combiner.
+
 ## [1.0.1] - 2026-11-20
 
 Metadata release; the code is unchanged from 1.0.0.

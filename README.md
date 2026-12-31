@@ -10,7 +10,7 @@
 
 **Security-aware simulator for over-the-air computation (AirComp) and over-the-air federated learning (OTA-FL).**
 
-> Status: **v1.0.1**. AirComp over AWGN, Rayleigh and Rician
+> Status: **v1.1.0**. AirComp over AWGN, Rayleigh and Rician
 > channels (multi-antenna server, spatial correlation, path loss/shadowing, imperfect CSI,
 > phase errors), four power-control schemes, four receive beamformers, over-the-air
 > federated learning (FedSGD/FedAvg, NumPy models, MNIST/Fashion-MNIST/synthetic data,
@@ -80,6 +80,8 @@ The same scenario as YAML is in [configs/rayleigh_optimal.yaml](configs/rayleigh
 the closed-form MSE of truncated channel inversion.
 [examples/secure_otafl.py](examples/secure_otafl.py) compares the defences under three attacks on MNIST
 (about 45 minutes; `--quick` for a smoke test).
+[examples/robustness_study.py](examples/robustness_study.py) runs every attack and defence over the number
+of attackers, groups, channel-estimation error and detection errors.
 
 ## Command line
 
@@ -91,8 +93,9 @@ aircompkit run configs/mimo_maxmin_csi.yaml --out results/mimo
 aircompkit reproduce yang2020 --out results/yang2020   # Yang et al. TWC 2020, Figs. 4-5
 aircompkit train configs/otafl_synthetic.yaml --out results/otafl
 aircompkit reproduce zhu2020 --out results/zhu2020     # Zhu et al. TWC 2020, Figs. 4, 7(b)
+aircompkit reproduce sifaou2022 --out results/sifaou   # Sifaou & Li MLSP 2022, Figs. 1b, 2b
 aircompkit reproduce yang2020 --quick --check         # compare with the paper; exit 1 on failure
-aircompkit reproduce --all --quick --check            # all reproductions (~1 min with MNIST)
+aircompkit reproduce --all --quick --check            # all reproductions (~5 min with MNIST)
 aircompkit bench --out results/bench                  # performance benchmarks
 python -m aircompkit list  # same as above, if your system blocks pip-generated launchers
 ```
@@ -115,7 +118,7 @@ or the four IDX files in a folder and pass `--data-root` or set `AIRCOMPKIT_DATA
 ## Citing
 
 Please cite the archived software, DOI [10.5281/zenodo.24388026](https://doi.org/10.5281/zenodo.24388026)
-(all versions; v1.0.1 is [10.5281/zenodo.24394752](https://doi.org/10.5281/zenodo.24394752)).
+(all versions).
 See [CITATION.cff](CITATION.cff). A journal paper is in preparation.
 
 ## License

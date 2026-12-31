@@ -99,9 +99,29 @@ A defence decides how the devices use the channel and how the server combines. `
 is one AirComp channel use, and `rx.transmit_orthogonal(ids)` gives each device its own resource
 block. The defence returns an estimate of the honest sum, the effective number of devices in it,
 and the set of devices it excluded. `channel_uses` in the result counts the cost: 1 for `none`
-and `genie`, `groups` for `group_gm`, $K$ for `digital_robust`. A defence that also has a
+and `genie`, `groups` for `group_gm`, $K$ for `digital_robust` and `outlier_filter`. A defence that also has a
 `detect(Y, A, noise_var)` method can be evaluated with `defense.evaluate.detection_sweep`
 ([tutorial 5](tutorials/05_custom_components.ipynb) writes one).
+
+## Security and time metrics
+
+`train` returns these with the accuracy and the aggregation error:
+
+| result | meaning |
+|---|---|
+| `det_tp`, `det_fp` | attackers and honest devices flagged in each round. Divided by the number of attackers and honest devices, they give the detection rate and the false-positive rate. Only defences that detect (`outlier_filter`, `genie`) flag devices |
+| `asr` | attack success rate of label flipping: the fraction of test samples of the attacked classes that the global model assigns to the label the attacker trained on |
+| `channel_uses` | uplink channel uses in each round |
+
+`metrics.privacy.gaussian_epsilon` gives the $\varepsilon$ of the $(\varepsilon, \delta)$ guarantee that
+receiver noise provides over all rounds, for a server that sees only the combined signal.
+`metrics.timing.round_time` converts model size, channel uses and symbol rate into the training,
+communication and total time of a round.
+
+`defense.evaluate.replay_defended` sends the stored rounds of a `GradientBank` through an attack and a
+defence. A replayed round measures the aggregation error of that round only. The stored updates do not
+react to earlier errors, so replay is reliable while training stays close to the recorded run, and
+training must be repeated when a defence fails.
 
 ## Extending
 

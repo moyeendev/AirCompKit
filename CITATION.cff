@@ -2,16 +2,13 @@ cff-version: 1.2.0
 message: "If you use AirCompKit, please cite it as below."
 title: "AirCompKit: a security-aware simulator for over-the-air computation"
 type: software
-version: 1.0.1
-date-released: "2026-11-20"
+version: 1.1.0
+date-released: "2026-12-31"
 doi: "10.5281/zenodo.24388026"
 identifiers:
   - type: doi
     value: "10.5281/zenodo.24388026"
     description: "Concept DOI (all versions)"
-  - type: doi
-    value: "10.5281/zenodo.24394752"
-    description: "Version 1.0.1"
 license: MIT
 authors:
   - given-names: "M. A."

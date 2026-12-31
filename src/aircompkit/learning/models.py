@@ -74,6 +74,10 @@ class MLP:
         flat = [g for pair in reversed(grads) for g in pair]
         return float(loss), np.concatenate(flat)
 
+    def predict(self, params, x, batch: int = 4096) -> np.ndarray:
+        return np.concatenate([self._forward(params, x[lo: lo + batch])[1][-1].argmax(axis=1)
+                               for lo in range(0, len(x), batch)])
+
     def evaluate(self, params, x, y, batch: int = 4096):
         losses, correct = 0.0, 0
         for lo in range(0, len(y), batch):

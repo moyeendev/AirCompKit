@@ -12,10 +12,13 @@ gamma in {2, 3, 4} dB. In AirCompKit, ``Q`` is exactly the MSE of a scenario wit
 ``P = sigma^2 = 1``, complex symbols, ``power_control = channel_inversion`` and the receiver
 under test. ``maxmin`` stands in for the paper's global optimiser / DC method; ``sdr``
 is SDR with Gaussian randomisation; the SDR upper bound gives a guaranteed lower bound on
-``Q`` and therefore an upper bound on P(feasible) for *any* combiner.
+``Q`` and therefore an upper bound on P(feasible) for *any* combiner. ``maxmin`` searches from
+many starting points and is feasible more often than the published DC curve; the same search
+from one starting point (``single_start``) is much closer to that curve (mean deviation 0.04 in
+place of 0.08), so most of the gap comes from local optima that a single search cannot leave.
 
 Reference values were read by eye from the published figures (about +/- 0.03), for
-comparison only. Known deviation: the paper's SDR curve uses a feasibility-form SDR and is
+comparison only. Second known deviation: the paper's SDR curve uses a feasibility-form SDR and is
 much weaker than the max-min SDR + randomisation implemented here, so the SDR curves are
 not expected to match.
 """
@@ -37,6 +40,7 @@ FIG4_N = 6
 FIG4_GAMMA_DB = np.arange(-10, 36, 5)
 FIG5_N = np.arange(2, 9)
 FIG5_GAMMA_DB = (2.0, 3.0, 4.0)
+READ_ERROR = 0.03  # values read by eye from the published figures
 
 # P(feasible) read from Fig. 5 (DC method), indexed by N = 2..8.
 PAPER_FIG5 = {
@@ -95,13 +99,17 @@ def run(trials: int | None = None, quick: bool = False, out: str | Path | None =
 
     fig5: dict[str, Any] = {"n_rx": FIG5_N.tolist()}
     q5 = {int(n): zf_q_db(int(n), "maxmin", T, seed) for n in FIG5_N}
+    q5_one = {int(n): zf_q_db(int(n), {"name": "maxmin", "single_start": True}, T, seed) for n in FIG5_N}
     for g in FIG5_GAMMA_DB:
         fig5[f"maxmin_{g:g}dB"] = [float(np.mean(q5[int(n)] <= g)) for n in FIG5_N]
+        fig5[f"one_start_{g:g}dB"] = [float(np.mean(q5_one[int(n)] <= g)) for n in FIG5_N]
         fig5[f"paper_{g:g}dB"] = PAPER_FIG5[g]
     dev = [abs(a - b) for g in FIG5_GAMMA_DB
            for a, b in zip(fig5[f"maxmin_{g:g}dB"], PAPER_FIG5[g])]
     fig5["max_abs_deviation"] = float(max(dev))
     fig5["mean_abs_deviation"] = float(np.mean(dev))
+    fig5["one_start_mean_abs_deviation"] = float(np.mean([
+        abs(a - b) for g in FIG5_GAMMA_DB for a, b in zip(fig5[f"one_start_{g:g}dB"], PAPER_FIG5[g])]))
     res["fig5"] = fig5
 
     _print(res)
@@ -127,6 +135,7 @@ def _print(res: dict[str, Any]) -> None:
         print(f"{g:4.0f} dB " + " ".join(f"{a:5.2f}/{b:5.2f}" for a, b in zip(ours, ref)))
     print(f"mean |ours - paper| = {f5['mean_abs_deviation']:.3f}, "
           f"max = {f5['max_abs_deviation']:.3f}")
+    print(f"mean |one start - paper| = {f5['one_start_mean_abs_deviation']:.3f}")
 
 
 def _plot(res: dict[str, Any], path: Path) -> None:
@@ -177,6 +186,12 @@ def check(res: dict[str, Any]) -> list[tuple[str, bool, str]]:
     mono = all(a <= b for gg in FIG5_GAMMA_DB
                for a, b in zip(f5[f"maxmin_{gg:g}dB"], f5[f"maxmin_{gg:g}dB"][1:]))
     out.append(("Fig. 5: feasibility grows with N", mono, ""))
-    out.append(("Fig. 5: mean |AirCompKit - paper| <= 0.15", f5["mean_abs_deviation"] <= 0.15,
-                f"{f5['mean_abs_deviation']:.3f}"))
+    tol = READ_ERROR + 0.5 / np.sqrt(res["trials"])
+    dev = f5["one_start_mean_abs_deviation"]
+    out.append((f"Fig. 5: one start within reading + sampling error of the paper ({tol:.3f})", dev <= tol,
+                f"{dev:.3f}"))
+    slack = 0.5 / np.sqrt(res["trials"])
+    gain = min(a - b for gg in FIG5_GAMMA_DB
+               for a, b in zip(f5[f"maxmin_{gg:g}dB"], f5[f"one_start_{gg:g}dB"]))
+    out.append(("Fig. 5: many starts are never worse than one start", gain >= -slack, f"min gain {gain:.3f}"))
     return out

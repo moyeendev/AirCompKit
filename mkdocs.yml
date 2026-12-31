@@ -34,6 +34,7 @@ nav:
       - 5. Custom components: tutorials/05_custom_components.ipynb
       - 6. Reproductions and benchmarks: tutorials/06_reproductions_and_benchmarks.ipynb
   - Reproductions: reproductions.md
+  - Related software: related_software.md
   - Benchmarks: benchmarks.md
   - API reference:
       - Core: api/core.md

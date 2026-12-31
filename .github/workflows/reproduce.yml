@@ -41,6 +41,8 @@ jobs:
         run: python -m aircompkit reproduce yang2020 --quick --check --out results/yang2020
       - name: Zhu et al. 2020 (Figs. 4, 7b)
         run: python -m aircompkit reproduce zhu2020 --quick --check --out results/zhu2020
+      - name: Sifaou and Li 2022 (Figs. 1b, 2b)
+        run: python -m aircompkit reproduce sifaou2022 --quick --check --out results/sifaou2022
       - name: Benchmarks (quick)
         run: python -m aircompkit bench --quick --repeat 1 --out results/bench
       - uses: actions/upload-artifact@v4

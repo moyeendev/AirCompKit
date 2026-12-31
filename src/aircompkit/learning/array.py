@@ -26,10 +26,11 @@ from aircompkit.channel import _cn
 def pack(x: np.ndarray) -> np.ndarray:
     """Real ``[..., d]`` to complex ``[..., ceil(d/2)]`` (first half + j * second half)."""
     d = x.shape[-1]
-    if d % 2:
-        x = np.concatenate([x, np.zeros(x.shape[:-1] + (1,))], axis=-1)
-    L = x.shape[-1] // 2
-    return x[..., :L] + 1j * x[..., L:]
+    L = (d + 1) // 2
+    z = np.zeros(x.shape[:-1] + (L,), dtype=complex)
+    z.real = x[..., :L]
+    z.imag[..., : d - L] = x[..., L:]
+    return z
 
 
 def unpack(z: np.ndarray, d: int) -> np.ndarray:
@@ -94,7 +95,9 @@ class Receiver:
                 "gref": self.gref})
         Hn = h_act[0].T  # [N, K']
         N = Hn.shape[0]
-        Y = Hn @ T + np.sqrt(sc.noise_var) * _cn(sub.generator("noise"), (N, L))
+        Y = _cn(sub.generator("noise"), (N, L))
+        Y *= np.sqrt(sc.noise_var)
+        Y += Hn @ T
         if self.jammer:
             hj, _ = sc.channel.sample(sub.generator("jammer"), 1, 1,
                                       np.array([self.jammer.get("distance", 1.0)])
@@ -111,12 +114,17 @@ class Receiver:
         K, _L = self.x.shape
         ids = np.arange(K) if ids is None else np.asarray(ids)
         sub = self.node.child(tag)
-        h_act, _, _ = sc.sample_channels(sub, 1, self.distances)
+        h_act, h_est, _ = sc.sample_channels(sub, 1, self.distances)
         gid = np.asarray(self.device_ids)[ids]
-        h = h_act[0, gid]  # [K', N]
-        gain = np.sqrt(self.p_max[gid]) * np.linalg.norm(h, axis=1)  # MRC amplitude
-        X = self.x[ids].copy()
+        h, he = h_act[0, gid], h_est[0, gid].copy()  # [K', N]
         byz_local = np.flatnonzero(np.isin(ids, self.attackers))
+        if self.attack is not None and len(byz_local):
+            he[byz_local] = self.attack.distort_csi(he[byz_local])
+        norm = np.linalg.norm(he, axis=1)
+        gain = np.sqrt(self.p_max[gid]) * norm  # MRC amplitude, from the estimated channel
+        # complex gain left after MRC with the estimate; 1 with perfect, honest CSI
+        resid = np.sum(he.conj() * h, axis=1) / norm**2
+        X = self.x[ids].copy()
         if self.attack is not None and len(byz_local):
             b = np.sqrt(self.p_max[gid[byz_local]]).astype(complex)
             X[byz_local] = self.attack.transmit(self.x[ids[byz_local]], b, {
@@ -124,7 +132,7 @@ class Receiver:
                 "gref": self.gref}) / b[:, None]
         noise = _cn(sub.generator("noise"), X.shape) * np.sqrt(sc.noise_var) / gain[:, None]
         self.uses += len(ids)
-        return X + noise
+        return X * resid[:, None] + noise
 
 
 def normalise(X: np.ndarray, clip: float | None) -> tuple[np.ndarray, float]:
@@ -137,4 +145,5 @@ def normalise(X: np.ndarray, clip: float | None) -> tuple[np.ndarray, float]:
         nu = clip / np.sqrt(L)
     else:
         nu = float(np.sqrt(np.mean(np.abs(z) ** 2))) or 1.0
-    return z / nu, nu
+    z *= 1.0 / nu
+    return z, nu

@@ -220,7 +220,9 @@ def test_yang2020_quick_reproduction():
     f5 = res["fig5"]
     for gam in (2, 3, 4):
         assert np.all(np.diff(f5[f"maxmin_{gam}dB"]) >= -0.06)  # monotone in N up to MC noise
-    assert f5["mean_abs_deviation"] < 0.15
+    assert f5["one_start_mean_abs_deviation"] < 0.03 + 0.5 / np.sqrt(40)
+    for gam in (2, 3, 4):
+        assert np.all(np.subtract(f5[f"maxmin_{gam}dB"], f5[f"one_start_{gam}dB"]) >= 0)
 
 
 # ---------------------------------------------------------------- pre-processing

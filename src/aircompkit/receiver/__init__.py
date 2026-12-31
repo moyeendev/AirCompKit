@@ -70,6 +70,8 @@ class MaxMinCombiner:
     seeded random points, and keeps the best exact objective seen. Deterministic given
     ``seed`` and vectorised over trials. Its value never exceeds the SDR upper bound
     (``sdr_solve``); see the tests and the reproduction of Yang et al. 2020, Figs. 4–5.
+    ``single_start=True`` keeps only the dominant eigenvector as the start, which gives an
+    ordinary local method.
     """
 
     iters: int = 400
@@ -78,6 +80,7 @@ class MaxMinCombiner:
     temp_start: float = 1.0
     temp_end: float = 0.005
     seed: int = 0
+    single_start: bool = False
 
     def __call__(self, h, p_max, noise_var):
         T, _K, N = h.shape
@@ -88,7 +91,9 @@ class MaxMinCombiner:
         R = np.einsum("tkn,tkm->tnm", u, u.conj())
         _, vecs = np.linalg.eigh(R)
         m = np.swapaxes(vecs, 1, 2)  # [T, N inits, N]
-        if self.random_inits > 0:
+        if self.single_start:
+            m = m[:, -1:]
+        elif self.random_inits > 0:
             z = np.random.default_rng(self.seed).standard_normal((T, self.random_inits, N, 2))
             m = np.concatenate([m, _unit(z[..., 0] + 1j * z[..., 1])], axis=1)
         lr = self.step / np.max(np.sum(np.abs(hs) ** 2, axis=2), axis=1)[:, None, None]

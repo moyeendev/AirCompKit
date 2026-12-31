@@ -105,12 +105,24 @@ class Misalign(Attack):
 @register("attack", "label_flip")
 @dataclass
 class LabelFlip(Attack):
-    """Data poisoning: train on labels ``y -> C - 1 - y``, then transmit like an honest device."""
+    """Data poisoning: train on flipped labels, then transmit like an honest device.
 
+    By default every label is flipped, ``y -> C - 1 - y``. With ``source`` and ``target`` only
+    samples of class ``source`` are relabelled as ``target`` (targeted attack). ``train``
+    reports the attack success rate ``asr`` for this attack."""
+
+    source: int | None = None
+    target: int | None = None
     poisons_labels = True
 
+    def __post_init__(self) -> None:
+        if (self.source is None) != (self.target is None):
+            raise ValueError("give both source and target, or neither")
+
     def flip_labels(self, y, n_classes):
-        return n_classes - 1 - y
+        if self.source is None:
+            return n_classes - 1 - y
+        return np.where(y == self.source, self.target, y)
 
 
 @register("attack", "csi_spoof")
@@ -118,10 +130,16 @@ class LabelFlip(Attack):
 class CSISpoof(Attack):
     """Pilot manipulation: the attacker makes its channel look ``factor`` times weaker. With
     channel inversion the weakest device sets the receive scaling, so every device's SNR drops,
-    and the attacker's own row arrives ``1/factor`` times too strong."""
+    and the attacker's own row arrives ``1/factor`` times too strong. The payload is the attacker's
+    honest update, or its negative with ``reverse=True``: spoofing alone only over-weights honest
+    data, so the reversed payload is the harmful case."""
 
     factor: float = 0.1
+    reverse: bool = False
     needs = frozenset({"own_data", "own_csi"})
+
+    def transmit(self, x, b, ctx):
+        return (-1.0 if self.reverse else 1.0) * super().transmit(x, b, ctx)
 
     def distort_csi(self, h_est):
         return self.factor * h_est

@@ -9,7 +9,7 @@ import pytest
 
 from aircompkit import bench
 from aircompkit.cli import main
-from aircompkit.reproduce import CHECKS, report, yang2020, zhu2020
+from aircompkit.reproduce import CHECKS, report, sifaou2022, yang2020, zhu2020
 
 
 def test_bench_quick_groups_and_markdown(tmp_path):
@@ -30,18 +30,19 @@ def test_cli_bench(tmp_path, capsys):
 def _yang_ok():
     g = yang2020.FIG4_GAMMA_DB.tolist()
     step = [0.0 if x < 0 else 1.0 for x in g]
-    fig5 = {"n_rx": yang2020.FIG5_N.tolist(), "mean_abs_deviation": 0.05}
+    fig5 = {"n_rx": yang2020.FIG5_N.tolist(), "mean_abs_deviation": 0.05,
+            "one_start_mean_abs_deviation": 0.02}
     for gg in yang2020.FIG5_GAMMA_DB:
-        fig5[f"maxmin_{gg:g}dB"] = yang2020.PAPER_FIG5[gg]
+        fig5[f"maxmin_{gg:g}dB"] = fig5[f"one_start_{gg:g}dB"] = yang2020.PAPER_FIG5[gg]
     return {"fig4": {"gamma_db": g, "maxmin": step, "sdr": step, "eigen": step, "sdr_bound": step},
-            "fig5": fig5}
+            "fig5": fig5, "trials": 500}
 
 
 def test_yang_checks_pass_and_fail():
     res = _yang_ok()
     assert all(ok for _, ok, _ in yang2020.check(res))
     res["fig4"]["eigen"] = [1.0] * len(res["fig4"]["gamma_db"])  # beats the SDR bound: impossible
-    res["fig5"]["mean_abs_deviation"] = 0.3
+    res["fig5"]["one_start_mean_abs_deviation"] = 0.06
     failed = [label for label, ok, _ in yang2020.check(res) if not ok]
     assert len(failed) == 2 and any("SDR bound" in f for f in failed)
 
@@ -59,8 +60,26 @@ def test_zhu_checks_without_and_with_fig7():
     assert len(checks) == 5 and [ok for _, ok, _ in checks] == [True, True, True, False, True]
 
 
+def test_sifaou_checks():
+    ok = {"cases": {k: {"final": v[3], "paper": v[3]} for k, v in sifaou2022.CASES.items()}}
+    assert all(good for _, good, _ in sifaou2022.check(ok))
+    ok["cases"]["labelflip10_groupgm"]["final"] = 0.95
+    assert [good for _, good, _ in sifaou2022.check(ok)] == [True, False, False]
+
+
+def test_sifaou_noise_and_attack_scaling_matches_paper():
+    sc, nu2 = sifaou2022.scenario(), sifaou2022.CLIP**2 / 3925
+    eta = sifaou2022.H_MIN**2
+    per_entry = sc.noise_var / eta * nu2 / 2  # noise in the sum of updates, per real entry
+    assert per_entry == pytest.approx(sifaou2022.SIGMA2 / (sifaou2022.RHO * sifaou2022.H_MIN) ** 2)
+    attack = 10 ** (sifaou2022.attack_boost_db() / 10) / eta * nu2 / 2
+    assert attack == pytest.approx(sifaou2022.ATTACK_VAR)
+
+
 def test_report_prints_and_registry_complete(capsys):
-    assert set(CHECKS) == {"yang2020", "zhu2020"}
+    assert set(CHECKS) == {"sifaou2022", "yang2020", "zhu2020"}
+    assert report("yang2020", _yang_ok()) is True
+    assert "[NOT REPRODUCED]" in capsys.readouterr().out
     assert report("yang2020", _yang_ok()) is True
     assert "[PASS]" in capsys.readouterr().out
 
@@ -69,7 +88,7 @@ def test_cli_reproduce_check_exit_code(monkeypatch, capsys):
     import aircompkit.core.registry as reg
 
     bad = _yang_ok()
-    bad["fig5"]["mean_abs_deviation"] = 0.5
+    bad["fig5"]["one_start_mean_abs_deviation"] = 0.5
     monkeypatch.setitem(reg._REGISTRY["reproduction"], "yang2020", lambda **kw: bad)
     assert main(["reproduce", "yang2020", "--check"]) == 1
     assert "[FAIL]" in capsys.readouterr().out
@@ -105,7 +124,7 @@ def test_cli_reproduce_all_skips_missing_data_and_reports_failures(monkeypatch, 
         return _yang_ok()
 
     bad = _yang_ok()
-    bad["fig5"]["mean_abs_deviation"] = 0.5
+    bad["fig5"]["one_start_mean_abs_deviation"] = 0.5
     monkeypatch.setitem(reg._REGISTRY, "reproduction",
                         {"yang2020": ok, "needs_mnist": needs_data, "zhu2020": lambda **kw: None})
     monkeypatch.setitem(CHECKS, "zhu2020", lambda res: [("x", True, "")])
